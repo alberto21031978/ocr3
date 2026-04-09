@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OCR PDF Reader</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;1,9..144,300&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0e0e0f;
+    --surface: #18181a;
+    --surface2: #222225;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.14);
+    --accent: #c8f56a;
+    --accent2: #a8d84a;
+    --text: #f0ede6;
+    --muted: #888880;
+    --danger: #ff6b6b;
+    --success: #6bffb8;
+    --mono: 'DM Mono', monospace;
+    --serif: 'Fraunces', Georgia, serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 14px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    padding: 2rem 2.5rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+  }
+
+  header h1 {
+    font-family: var(--serif);
+    font-size: 2rem;
+    font-weight: 300;
+    font-style: italic;
+    color: var(--accent);
+    letter-spacing: -0.02em;
+  }
+
+  header span {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .lang-select {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .lang-select select {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .lang-select select:focus {
+    border-color: var(--accent);
+  }
+
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    min-height: 0;
+  }
+
+  @media (max-width: 768px) {
+    main { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    padding: 1.5rem 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-height: 0;
+  }
+
+  .panel:first-child {
+    border-right: 1px solid var(--border);
+  }
+
+  .panel-label {
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .panel-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Drop zone */
+  .drop-zone {
+    border: 1.5px dashed var(--border2);
+    border-radius: 8px;
+    padding: 3rem 2rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(200,245,106,0.04);
+  }
+
+  .drop-zone .icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: rgba(200,245,106,0.1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+  }
+
+  .drop-zone p {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .drop-zone strong {
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  #file-input { display: none; }
+
+  /* Page selector */
+  .page-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .page-controls button {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .page-controls button:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .page-controls button.active {
+    background: var(--accent);
+    color: #0e0e0f;
+    border-color: var(--accent);
+    font-weight: 500;
+  }
+
+  .page-controls .page-info {
+    font-size: 12px;
+    color: var(--muted);
+    margin-left: auto;
+  }
+
+  /* PDF canvas container */
+  .pdf-canvas-wrap {
+    flex: 1;
+    background: var(--surface);
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    overflow: auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 1rem;
+    min-height: 300px;
+  }
+
+  #pdf-canvas {
+    max-width: 100%;
+    border-radius: 4px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+  }
+
+  /* OCR button */
+  .ocr-btn {
+    background: var(--accent);
+    color: #0e0e0f;
+    border: none;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 10px 20px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    align-self: flex-start;
+  }
+
+  .ocr-btn:hover { background: var(--accent2); }
+  .ocr-btn:disabled {
+    background: var(--surface2);
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+
+  .ocr-btn-all {
+    background: transparent;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ocr-btn-all:hover { background: rgba(200,245,106,0.08); }
+  .ocr-btn-all:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  /* Progress */
+  .progress-bar-wrap {
+    background: var(--surface2);
+    border-radius: 4px;
+    height: 4px;
+    overflow: hidden;
+    display: none;
+  }
+
+  .progress-bar-wrap.visible { display: block; }
+
+  .progress-bar {
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.3s;
+    width: 0%;
+  }
+
+  .progress-label {
+    font-size: 11px;
+    color: var(--muted);
+    display: none;
+  }
+
+  .progress-label.visible { display: block; }
+
+  /* Text output */
+  .text-output {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.8;
+    color: var(--text);
+    overflow-y: auto;
+    white-space: pre-wrap;
+    min-height: 300px;
+    resize: none;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .text-output:focus {
+    border-color: var(--border2);
+  }
+
+  .text-output.placeholder {
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  /* Actions row */
+  .actions-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .action-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.05em;
+  }
+
+  .action-btn:hover {
+    border-color: var(--border2);
+    color: var(--text);
+  }
+
+  .action-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .action-btn.success { color: var(--success); border-color: var(--success); }
+
+  /* Word count */
+  .stats {
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    gap: 1.5rem;
+    margin-left: auto;
+    align-items: center;
+  }
+
+  .stats span { display: flex; gap: 4px; }
+  .stats strong { color: var(--text); }
+
+  /* Empty state placeholder in canvas wrap */
+  .canvas-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+    height: 200px;
+    width: 100%;
+  }
+
+  .canvas-placeholder svg {
+    opacity: 0.3;
+  }
+
+  .error-msg {
+    color: var(--danger);
+    font-size: 12px;
+    background: rgba(255,107,107,0.08);
+    border: 1px solid rgba(255,107,107,0.2);
+    border-radius: 4px;
+    padding: 8px 12px;
+    display: none;
+  }
+
+  .error-msg.visible { display: block; }
+
+  /* Confidence badge */
+  .confidence-badge {
+    display: none;
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: rgba(107,255,184,0.1);
+    color: var(--success);
+    border: 1px solid rgba(107,255,184,0.2);
+    margin-left: auto;
+  }
+
+  .confidence-badge.visible { display: inline-block; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>OCR Reader</h1>
+  <span>Lettura ottica PDF — tutto nel browser</span>
+  <div class="lang-select">
+    <label for="lang">Lingua OCR:</label>
+    <select id="lang">
+      <option value="ita">Italiano</option>
+      <option value="eng">English</option>
+      <option value="ita+eng">Italiano + English</option>
+      <option value="fra">Français</option>
+      <option value="deu">Deutsch</option>
+      <option value="spa">Español</option>
+      <option value="por">Português</option>
+    </select>
+  </div>
+</header>
+
+<main>
+  <!-- Left panel: PDF viewer -->
+  <div class="panel" id="left-panel">
+    <div class="panel-label">Documento PDF</div>
+
+    <div class="drop-zone" id="drop-zone">
+      <div class="icon">📄</div>
+      <p><strong>Trascina un PDF</strong> qui<br>oppure clicca per selezionarlo</p>
+      <p style="font-size:11px">Il file non lascia mai il tuo dispositivo</p>
+    </div>
+
+    <input type="file" id="file-input" accept=".pdf,application/pdf">
+
+    <div class="page-controls" id="page-controls" style="display:none">
+      <button id="btn-prev">← Prec</button>
+      <button id="btn-next">Succ →</button>
+      <span class="page-info" id="page-info">Pagina 1 di 1</span>
+    </div>
+
+    <div class="pdf-canvas-wrap" id="canvas-wrap">
+      <div class="canvas-placeholder">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="16" y1="13" x2="8" y2="13"/>
+          <line x1="16" y1="17" x2="8" y2="17"/>
+          <polyline points="10 9 9 9 8 9"/>
+        </svg>
+        <span>Nessun PDF caricato</span>
+      </div>
+    </div>
+
+    <div class="error-msg" id="error-msg"></div>
+  </div>
+
+  <!-- Right panel: OCR output -->
+  <div class="panel" id="right-panel">
+    <div class="panel-label">
+      Testo estratto (OCR)
+      <span class="confidence-badge" id="confidence-badge"></span>
+    </div>
+
+    <div class="btn-row">
+      <button class="ocr-btn" id="ocr-btn" disabled>
+        <span id="ocr-btn-icon">⚡</span>
+        <span id="ocr-btn-text">Avvia OCR pagina</span>
+      </button>
+      <button class="ocr-btn-all" id="ocr-btn-all" disabled>
+        📋 Tutte le pagine
+      </button>
+    </div>
+
+    <div class="progress-bar-wrap" id="progress-wrap">
+      <div class="progress-bar" id="progress-bar"></div>
+    </div>
+    <div class="progress-label" id="progress-label"></div>
+
+    <textarea class="text-output placeholder" id="text-output" readonly
+      placeholder="Il testo estratto apparirà qui...">Il testo estratto apparirà qui...</textarea>
+
+    <div class="actions-row">
+      <button class="action-btn" id="btn-copy" disabled>Copia testo</button>
+      <button class="action-btn" id="btn-download" disabled>Scarica .txt</button>
+      <button class="action-btn" id="btn-clear" disabled>Cancella</button>
+      <div class="stats" id="stats" style="display:none">
+        <span>Parole: <strong id="word-count">0</strong></span>
+        <span>Caratteri: <strong id="char-count">0</strong></span>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- PDF.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<!-- Tesseract.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.0.4/tesseract.min.js"></script>
+
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  let pdfDoc = null;
+  let currentPage = 1;
+  let totalPages = 0;
+  let isProcessing = false;
+  let worker = null;
+  let extractedPages = {};
+
+  const dropZone = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('file-input');
+  const canvasWrap = document.getElementById('canvas-wrap');
+  const pageControls = document.getElementById('page-controls');
+  const pageInfo = document.getElementById('page-info');
+  const btnPrev = document.getElementById('btn-prev');
+  const btnNext = document.getElementById('btn-next');
+  const ocrBtn = document.getElementById('ocr-btn');
+  const ocrBtnAll = document.getElementById('ocr-btn-all');
+  const ocrBtnText = document.getElementById('ocr-btn-text');
+  const ocrBtnIcon = document.getElementById('ocr-btn-icon');
+  const textOutput = document.getElementById('text-output');
+  const progressWrap = document.getElementById('progress-wrap');
+  const progressBar = document.getElementById('progress-bar');
+  const progressLabel = document.getElementById('progress-label');
+  const btnCopy = document.getElementById('btn-copy');
+  const btnDownload = document.getElementById('btn-download');
+  const btnClear = document.getElementById('btn-clear');
+  const errorMsg = document.getElementById('error-msg');
+  const statsEl = document.getElementById('stats');
+  const wordCount = document.getElementById('word-count');
+  const charCount = document.getElementById('char-count');
+  const confidenceBadge = document.getElementById('confidence-badge');
+  const langSelect = document.getElementById('lang');
+
+  let pdfCanvas = null;
+
+  function showError(msg) {
+    errorMsg.textContent = msg;
+    errorMsg.classList.add('visible');
+    setTimeout(() => errorMsg.classList.remove('visible'), 5000);
+  }
+
+  async function loadPDF(file) {
+    if (file.type !== 'application/pdf' && !file.name.endsWith('.pdf')) {
+      showError('Seleziona un file PDF valido.');
+      return;
+    }
+
+    const arrayBuffer = await file.arrayBuffer();
+    try {
+      pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    } catch (e) {
+      showError('Errore nel caricamento del PDF: ' + e.message);
+      return;
+    }
+
+    totalPages = pdfDoc.numPages;
+    currentPage = 1;
+    extractedPages = {};
+    dropZone.style.display = 'none';
+    pageControls.style.display = 'flex';
+    ocrBtn.disabled = false;
+    ocrBtnAll.disabled = false;
+
+    clearOutput();
+    await renderPage(currentPage);
+  }
+
+  async function renderPage(num) {
+    const page = await pdfDoc.getPage(num);
+    const scale = Math.min(canvasWrap.clientWidth / page.getViewport({ scale: 1 }).width * 0.9, 2);
+    const viewport = page.getViewport({ scale });
+
+    if (!pdfCanvas) {
+      pdfCanvas = document.createElement('canvas');
+      canvasWrap.innerHTML = '';
+      canvasWrap.appendChild(pdfCanvas);
+    }
+
+    const ctx = pdfCanvas.getContext('2d');
+    pdfCanvas.width = viewport.width;
+    pdfCanvas.height = viewport.height;
+
+    await page.render({ canvasContext: ctx, viewport }).promise;
+
+    pageInfo.textContent = `Pagina ${num} di ${totalPages}`;
+    btnPrev.disabled = num <= 1;
+    btnNext.disabled = num >= totalPages;
+
+    if (extractedPages[num]) {
+      showText(extractedPages[num].text, false);
+    }
+  }
+
+  async function doOCR(pageNum) {
+    if (isProcessing) return;
+    isProcessing = true;
+    ocrBtn.disabled = true;
+    ocrBtnAll.disabled = true;
+    ocrBtnText.textContent = 'Analisi in corso...';
+    ocrBtnIcon.textContent = '⏳';
+
+    progressWrap.classList.add('visible');
+    progressLabel.classList.add('visible');
+
+    try {
+      const page = await pdfDoc.getPage(pageNum);
+      const scale = 2;
+      const viewport = page.getViewport({ scale });
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = viewport.width;
+      offCanvas.height = viewport.height;
+      await page.render({ canvasContext: offCanvas.getContext('2d'), viewport }).promise;
+
+      const lang = langSelect.value;
+
+      if (!worker) {
+        worker = await Tesseract.createWorker(lang, 1, {
+          logger: m => {
+            if (m.status === 'recognizing text') {
+              const pct = Math.round(m.progress * 100);
+              progressBar.style.width = pct + '%';
+              progressLabel.textContent = `Riconoscimento testo... ${pct}%`;
+            } else {
+              progressLabel.textContent = m.status;
+            }
+          }
+        });
+      } else {
+        await worker.loadLanguage(lang);
+        await worker.initialize(lang);
+      }
+
+      const result = await worker.recognize(offCanvas);
+      const text = result.data.text.trim();
+      const confidence = Math.round(result.data.confidence);
+
+      extractedPages[pageNum] = { text, confidence };
+      showText(text, true);
+
+      confidenceBadge.textContent = `Confidenza: ${confidence}%`;
+      confidenceBadge.classList.add('visible');
+
+    } catch (e) {
+      showError('Errore OCR: ' + e.message);
+    }
+
+    progressBar.style.width = '100%';
+    setTimeout(() => {
+      progressWrap.classList.remove('visible');
+      progressLabel.classList.remove('visible');
+      progressBar.style.width = '0%';
+    }, 600);
+
+    isProcessing = false;
+    ocrBtn.disabled = false;
+    ocrBtnAll.disabled = false;
+    ocrBtnText.textContent = 'Avvia OCR pagina';
+    ocrBtnIcon.textContent = '⚡';
+  }
+
+  async function doOCRAll() {
+    if (isProcessing) return;
+    isProcessing = true;
+    ocrBtn.disabled = true;
+    ocrBtnAll.disabled = true;
+
+    const lang = langSelect.value;
+    let allText = '';
+
+    for (let i = 1; i <= totalPages; i++) {
+      progressWrap.classList.add('visible');
+      progressLabel.classList.add('visible');
+      progressLabel.textContent = `Pagina ${i} di ${totalPages}...`;
+      progressBar.style.width = ((i - 1) / totalPages * 100) + '%';
+
+      const page = await pdfDoc.getPage(i);
+      const scale = 2;
+      const viewport = page.getViewport({ scale });
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = viewport.width;
+      offCanvas.height = viewport.height;
+      await page.render({ canvasContext: offCanvas.getContext('2d'), viewport }).promise;
+
+      try {
+        if (!worker) {
+          worker = await Tesseract.createWorker(lang, 1, { logger: () => {} });
+        } else {
+          await worker.loadLanguage(lang);
+          await worker.initialize(lang);
+        }
+
+        const result = await worker.recognize(offCanvas);
+        const text = result.data.text.trim();
+        extractedPages[i] = { text, confidence: Math.round(result.data.confidence) };
+        allText += `\n\n--- Pagina ${i} ---\n\n` + text;
+      } catch (e) {
+        allText += `\n\n--- Pagina ${i} [ERRORE OCR] ---\n`;
+      }
+    }
+
+    progressBar.style.width = '100%';
+    showText(allText.trim(), true);
+
+    setTimeout(() => {
+      progressWrap.classList.remove('visible');
+      progressLabel.classList.remove('visible');
+      progressBar.style.width = '0%';
+    }, 600);
+
+    isProcessing = false;
+    ocrBtn.disabled = false;
+    ocrBtnAll.disabled = false;
+  }
+
+  function showText(text, isNew) {
+    textOutput.classList.remove('placeholder');
+    textOutput.removeAttribute('placeholder');
+    textOutput.value = text;
+    textOutput.readOnly = false;
+    btnCopy.disabled = false;
+    btnDownload.disabled = false;
+    btnClear.disabled = false;
+    updateStats(text);
+    if (isNew) statsEl.style.display = 'flex';
+  }
+
+  function clearOutput() {
+    textOutput.value = 'Il testo estratto apparirà qui...';
+    textOutput.classList.add('placeholder');
+    textOutput.readOnly = true;
+    btnCopy.disabled = true;
+    btnDownload.disabled = true;
+    btnClear.disabled = true;
+    statsEl.style.display = 'none';
+    confidenceBadge.classList.remove('visible');
+  }
+
+  function updateStats(text) {
+    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+    wordCount.textContent = words.toLocaleString('it-IT');
+    charCount.textContent = text.length.toLocaleString('it-IT');
+  }
+
+  // Events
+  dropZone.addEventListener('click', () => fileInput.click());
+
+  fileInput.addEventListener('change', e => {
+    if (e.target.files[0]) loadPDF(e.target.files[0]);
+  });
+
+  dropZone.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropZone.classList.add('drag-over');
+  });
+
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) loadPDF(file);
+  });
+
+  btnPrev.addEventListener('click', () => {
+    if (currentPage > 1) { currentPage--; renderPage(currentPage); }
+  });
+
+  btnNext.addEventListener('click', () => {
+    if (currentPage < totalPages) { currentPage++; renderPage(currentPage); }
+  });
+
+  ocrBtn.addEventListener('click', () => doOCR(currentPage));
+  ocrBtnAll.addEventListener('click', () => doOCRAll());
+
+  btnCopy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(textOutput.value);
+      btnCopy.classList.add('success');
+      btnCopy.textContent = '✓ Copiato!';
+      setTimeout(() => {
+        btnCopy.classList.remove('success');
+        btnCopy.textContent = 'Copia testo';
+      }, 1800);
+    } catch { showError('Copia non riuscita.'); }
+  });
+
+  btnDownload.addEventListener('click', () => {
+    const blob = new Blob([textOutput.value], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'ocr-output.txt';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  btnClear.addEventListener('click', () => {
+    clearOutput();
+    extractedPages = {};
+  });
+
+  textOutput.addEventListener('input', () => updateStats(textOutput.value));
+
+  langSelect.addEventListener('change', () => {
+    if (worker) { worker.terminate(); worker = null; }
+  });
+</script>
+</body>
+</html>
